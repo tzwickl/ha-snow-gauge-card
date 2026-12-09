@@ -614,6 +614,9 @@ class SnowGaugeCardEditor extends HTMLElement {
         .sge-sec-item { display: grid; grid-template-columns: 1.4fr 1fr auto; gap: 8px; align-items: center; }
         .sge-color-wrap { display: flex; align-items: center; gap: 8px; }
         .sge-color-wrap input[type="color"] { width: 42px; height: 36px; padding: 2px; border-radius: 4px; cursor: pointer; flex: none; }
+        .sge-slider-wrap { display: flex; align-items: center; gap: 10px; }
+        .sge-slider-wrap input[type="range"] { flex: 1; padding: 0; border: none; background: transparent; cursor: pointer; }
+        .sge-slider-val { min-width: 36px; text-align: right; font-weight: 600; font-size: 0.9em; color: var(--primary-text-color); }
         .sge-btn { padding: 8px 12px; border-radius: 4px; border: 1px solid var(--divider-color, #ccc);
           background: var(--secondary-background-color, #eee); color: var(--primary-text-color); cursor: pointer; font: inherit; }
         ha-entity-picker { display: block; width: 100%; }
@@ -682,7 +685,10 @@ class SnowGaugeCardEditor extends HTMLElement {
         <label class="sge-check"><input id="e-exp-fc" type="checkbox"${c.forecast_expanded ? " checked" : ""}> ${sgEsc(t.forecastExpanded)}</label>
         <div class="sge-row">
           <label>${sgEsc(t.forecastDays)}</label>
-          <input id="e-fc-days" type="number" min="1" max="16" step="1" value="${sgEsc(c.forecast_days ?? 3)}">
+          <div class="sge-slider-wrap">
+            <input id="e-fc-days" type="range" min="1" max="16" step="1" value="${sgEsc(c.forecast_days ?? 3)}">
+            <span class="sge-slider-val" id="e-fc-days-val">${sgEsc(c.forecast_days ?? 3)} d</span>
+          </div>
         </div>
         <ha-entity-picker id="e-fc-entity" allow-custom-entity></ha-entity-picker>
 
@@ -766,7 +772,13 @@ class SnowGaugeCardEditor extends HTMLElement {
     bindVal("#e-flakes", "animate_flakes", (el) => el.checked);
     bindVal("#e-show-fc", "show_forecast", (el) => el.checked);
     bindVal("#e-exp-fc", "forecast_expanded", (el) => el.checked);
-    bindVal("#e-fc-days", "forecast_days", (el) => Math.min(16, Math.max(1, parseInt(el.value, 10) || 3)));
+    const fcDaysEl = this.querySelector("#e-fc-days");
+    const fcDaysValEl = this.querySelector("#e-fc-days-val");
+    fcDaysEl?.addEventListener("input", () => {
+      const days = Math.min(16, Math.max(1, parseInt(fcDaysEl.value, 10) || 3));
+      if (fcDaysValEl) fcDaysValEl.textContent = `${days} d`;
+      this._emit({ ...this._config, forecast_days: days });
+    });
 
     this.querySelector("#e-sec-add")?.addEventListener("click", () => {
       const next = {
