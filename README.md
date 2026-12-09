@@ -4,7 +4,9 @@
 [![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
 [![GitHub Release](https://img.shields.io/github/v/release/tzwickl/ha-snow-gauge-card)](https://github.com/tzwickl/ha-snow-gauge-card/releases)
 
-A custom Lovelace card for [Home Assistant](https://www.home-assistant.io/) inspired by `ha-pluviometer-card`, designed for snow depth and snowfall forecast sensors (such as [Open-Meteo Snow Forecast](https://github.com/tzwickl/open_meteo_snow)).
+A custom Lovelace card for [Home Assistant](https://www.home-assistant.io/) designed for snow depth and snowfall forecast sensors (such as [Open-Meteo Snow Forecast](https://github.com/tzwickl/open_meteo_snow)).
+
+![Snow Gauge Card](https://raw.githubusercontent.com/tzwickl/ha-snow-gauge-card/main/docs/screenshot.png)
 
 ## Features
 
