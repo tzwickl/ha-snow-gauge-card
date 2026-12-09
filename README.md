@@ -13,7 +13,7 @@ A custom Lovelace card for [Home Assistant](https://www.home-assistant.io/) desi
 - **Graduated SVG Snow Gauge** — smoothly animated snowpack inside a customizable tube (`frosted`, `clear`, `ice`, `dark`) with `cm` tick marks, optional wooden snow stake, and overflow snow cap.
 - **Animated Snowflakes** — rotating 6-pointed ice crystals and drifting snow motes when the sensor value is `> 0`.
 - **Secondary Entities** — display related metrics side-by-side (e.g., expected snowfall in the next 6h, 24h, today, or tomorrow).
-- **3-Day Forecast Line Chart** — expandable (or always-visible) SVG line & area chart reading the `forecast` attribute from `open_meteo_snow`'s `Expected Snowfall Today` sensor.
+- **Multi-Day Forecast Line Chart** — expandable (or always-visible) SVG line & area chart (`1–16` configurable days) reading the `forecast` attribute from `open_meteo_snow`'s `Expected Snowfall Today` sensor.
 - **Native Visual Editor** — GUI configuration with Home Assistant entity pickers, color picker, and English (`en`) / German (`de`) translations.
 
 ## Installation
@@ -73,9 +73,10 @@ secondary_entities:
 | `tube_style` | string | `"frosted"` | Tube appearance: `frosted`, `clear`, `ice`, or `dark`. |
 | `show_stake` | boolean | `true` | Show the wooden snow stake beside the tube. |
 | `animate_flakes` | boolean | `true` | Animate falling snowflakes when value `> 0`. |
-| `show_forecast` | boolean | `false` | Show the 3-day forecast line chart section. |
+| `show_forecast` | boolean | `false` | Show the forecast line chart section. |
 | `forecast_expanded` | boolean | `false` | Keep the forecast chart always visible. |
-| `forecast_entity` | string | `entity` | Entity providing the 3-day `forecast` attribute. |
+| `forecast_days` | number | `3` | Number of forecast days to plot (`1–16`). |
+| `forecast_entity` | string | `entity` | Entity providing the `forecast` attribute. |
 | `secondary_entities` | list | `[]` | List of `{ entity, name?, unit? }` entries. |
 | `language` | string | `"auto"` | `auto`, `en`, or `de`. |
 

@@ -1,4 +1,4 @@
-const CARD_VERSION = "0.1.6";
+const CARD_VERSION = "0.1.7";
 
 console.info(
   "%c SNOW-GAUGE-CARD %c v" + CARD_VERSION + " ",
@@ -27,11 +27,12 @@ const SG_T = {
     secName: "Display name",
     secUnit: "Unit override",
     unitOpt: "Displayed unit (overrides entity)",
-    forecastEntity: "3-day forecast entity (with forecast attribute)",
-    showForecast: "Show 3-day forecast chart",
+    forecastEntity: "Forecast entity (with forecast attribute)",
+    showForecast: "Show forecast chart",
     forecastExpanded: "Keep forecast chart always visible",
-    forecastTitle: "3-Day Snowfall Forecast",
-    noForecast: "No 3-day forecast attribute found",
+    forecastDays: "Forecast days (1–16)",
+    forecastTitle: "{days}-Day Snowfall Forecast",
+    noForecast: "No forecast attribute found",
     language: "Card language",
     auto: "Same as Home Assistant",
     unavailable: "Unavailable",
@@ -61,11 +62,12 @@ const SG_T = {
     secName: "Anzeigename",
     secUnit: "Einheit überschreiben",
     unitOpt: "Angezeigte Einheit (überschreibt Entität)",
-    forecastEntity: "3-Tage-Vorhersage-Entität (mit forecast-Attribut)",
-    showForecast: "3-Tage-Vorhersage-Diagramm anzeigen",
+    forecastEntity: "Vorhersage-Entität (mit forecast-Attribut)",
+    showForecast: "Vorhersage-Diagramm anzeigen",
     forecastExpanded: "Vorhersage-Diagramm immer sichtbar",
-    forecastTitle: "3-Tage-Schneevorhersage",
-    noForecast: "Kein 3-Tage-Vorhersage-Attribut gefunden",
+    forecastDays: "Vorhersagetage (1–16)",
+    forecastTitle: "{days}-Tage-Schneevorhersage",
+    noForecast: "Kein Vorhersage-Attribut gefunden",
     language: "Kartensprache",
     auto: "Wie Home Assistant",
     unavailable: "Nicht verfügbar",
@@ -167,10 +169,13 @@ class SnowGaugeCard extends HTMLElement {
     if (!(max > 0)) max = 20;
     let dec = parseInt(config.decimals, 10);
     if (!(dec >= 0 && dec <= 3)) dec = 1;
+    let forecastDays = parseInt(config.forecast_days, 10);
+    if (!(forecastDays >= 1 && forecastDays <= 16)) forecastDays = 3;
     this._config = {
       ...config,
       max_level: max,
       decimals: dec,
+      forecast_days: forecastDays,
       snow_color: config.snow_color || "#dceeff",
       tube_style: config.tube_style || "frosted",
       show_stake: config.show_stake !== false,
@@ -476,43 +481,53 @@ class SnowGaugeCard extends HTMLElement {
       secEl.hidden = rows.length === 0;
     }
 
-    // 3-day forecast line chart
+    // Multi-day forecast line chart
     if (c.show_forecast && this._el["sg-hist-label"] && this._el["sg-hist-body"]) {
-      this._el["sg-hist-label"].textContent = t.forecastTitle;
       const fEntity = c.forecast_entity || c.entity;
       const fState = this._hass.states[fEntity];
       const forecast = fState?.attributes?.forecast;
       if (forecast && typeof forecast === "object" && Object.keys(forecast).length > 0) {
-        const entries = Object.entries(forecast).slice(0, 3);
+        const entries = Object.entries(forecast).slice(0, c.forecast_days);
+        this._el["sg-hist-label"].textContent = t.forecastTitle.replace("{days}", String(entries.length));
         const maxDay = Math.max(1, ...entries.map(([, v]) => Number(v) || 0));
         const lang = sgLang(c, this._hass);
         const W = 300;
-        const padX = 46;
+        const padX = entries.length <= 4 ? 42 : entries.length <= 7 ? 28 : 18;
         const topY = 24;
         const baseY = 78;
         const plotH = baseY - topY;
         const stepX = entries.length > 1 ? (W - 2 * padX) / (entries.length - 1) : 0;
+        const compact = entries.length > 5;
+        const dense = entries.length > 9;
 
         const pts = entries.map(([dateStr, val], idx) => {
           const num = Math.max(0, Number(val) || 0);
           const x = entries.length === 1 ? W / 2 : padX + idx * stepX;
           const y = baseY - (num / maxDay) * plotH;
           let dayLabel = dateStr;
-          if (idx === 0) dayLabel = t.today;
-          else if (idx === 1) dayLabel = t.tomorrow;
+          if (idx === 0 && !compact) dayLabel = t.today;
+          else if (idx === 1 && !compact) dayLabel = t.tomorrow;
           else {
             const d = new Date(dateStr + "T12:00:00");
             if (!Number.isNaN(d.getTime())) {
-              dayLabel = d.toLocaleDateString(lang, { weekday: "short" });
+              dayLabel = dense
+                ? String(d.getDate())
+                : d.toLocaleDateString(lang, { weekday: "short" });
             }
           }
-          return { x, y, num, dayLabel };
+          const showDay = !dense || idx === 0 || idx === entries.length - 1 || idx % 2 === 0;
+          const showVal = !dense || num > 0 || idx === 0 || idx === entries.length - 1;
+          const valText = compact ? num.toFixed(1) : `${num.toFixed(1)} cm`;
+          return { x, y, num, dayLabel, showDay, showVal, valText };
         });
 
         const linePts = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
         const areaD = pts.length > 1
           ? `M ${pts[0].x.toFixed(1)} ${baseY} L ${pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" L ")} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY} Z`
           : "";
+        const valFontSize = compact ? "9px" : "11px";
+        const dayFontSize = compact ? "9.5px" : "10.5px";
+        const dotR = dense ? "3" : "4";
 
         this._el["sg-hist-body"].innerHTML = `
           <svg class="sg-line-chart" viewBox="0 0 ${W} 102" xmlns="http://www.w3.org/2000/svg">
@@ -522,18 +537,19 @@ class SnowGaugeCard extends HTMLElement {
                 <stop offset="100%" stop-color="#5ba0e6" stop-opacity="0.03"/>
               </linearGradient>
             </defs>
-            <line class="sg-line-grid" x1="20" y1="${topY}" x2="${W - 20}" y2="${topY}" stroke-dasharray="3 3" opacity="0.5"/>
-            <line class="sg-line-grid" x1="20" y1="${baseY}" x2="${W - 20}" y2="${baseY}"/>
+            <line class="sg-line-grid" x1="14" y1="${topY}" x2="${W - 14}" y2="${topY}" stroke-dasharray="3 3" opacity="0.5"/>
+            <line class="sg-line-grid" x1="14" y1="${baseY}" x2="${W - 14}" y2="${baseY}"/>
             ${areaD ? `<path d="${areaD}" fill="url(#sg-fc-area)"/>` : ""}
             ${pts.length > 1 ? `<polyline class="sg-line-path" points="${linePts}"/>` : ""}
             ${pts.map((p) => `
-              <circle class="sg-line-dot" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4"/>
-              <text class="sg-line-val" x="${p.x.toFixed(1)}" y="${(p.y - 9).toFixed(1)}">${p.num.toFixed(1)} cm</text>
-              <text class="sg-line-day" x="${p.x.toFixed(1)}" y="${baseY + 16}">${sgEsc(p.dayLabel)}</text>
+              <circle class="sg-line-dot" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${dotR}"/>
+              ${p.showVal ? `<text class="sg-line-val" style="font-size:${valFontSize}" x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}">${p.valText}</text>` : ""}
+              ${p.showDay ? `<text class="sg-line-day" style="font-size:${dayFontSize}" x="${p.x.toFixed(1)}" y="${baseY + 16}">${sgEsc(p.dayLabel)}</text>` : ""}
             `).join("")}
           </svg>
         `;
       } else {
+        this._el["sg-hist-label"].textContent = t.forecastTitle.replace("{days}", String(c.forecast_days));
         this._el["sg-hist-body"].innerHTML = `<div class="sg-no-data">${sgEsc(t.noForecast)}</div>`;
       }
     }
@@ -664,6 +680,10 @@ class SnowGaugeCardEditor extends HTMLElement {
         <div class="sge-sec">${sgEsc(t.secChart)}</div>
         <label class="sge-check"><input id="e-show-fc" type="checkbox"${c.show_forecast ? " checked" : ""}> ${sgEsc(t.showForecast)}</label>
         <label class="sge-check"><input id="e-exp-fc" type="checkbox"${c.forecast_expanded ? " checked" : ""}> ${sgEsc(t.forecastExpanded)}</label>
+        <div class="sge-row">
+          <label>${sgEsc(t.forecastDays)}</label>
+          <input id="e-fc-days" type="number" min="1" max="16" step="1" value="${sgEsc(c.forecast_days ?? 3)}">
+        </div>
         <ha-entity-picker id="e-fc-entity" allow-custom-entity></ha-entity-picker>
 
         <div class="sge-sec">${sgEsc(t.secSecondary)}</div>
@@ -746,6 +766,7 @@ class SnowGaugeCardEditor extends HTMLElement {
     bindVal("#e-flakes", "animate_flakes", (el) => el.checked);
     bindVal("#e-show-fc", "show_forecast", (el) => el.checked);
     bindVal("#e-exp-fc", "forecast_expanded", (el) => el.checked);
+    bindVal("#e-fc-days", "forecast_days", (el) => Math.min(16, Math.max(1, parseInt(el.value, 10) || 3)));
 
     this.querySelector("#e-sec-add")?.addEventListener("click", () => {
       const next = {
