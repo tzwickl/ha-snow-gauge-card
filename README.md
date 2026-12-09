@@ -14,7 +14,7 @@ A custom Lovelace card for [Home Assistant](https://www.home-assistant.io/) desi
 - **Animated Snowflakes** — rotating 6-pointed ice crystals and drifting snow motes when the sensor value is `> 0`.
 - **Secondary Entities** — display related metrics side-by-side (e.g., expected snowfall in the next 6h, 24h, today, or tomorrow).
 - **Multi-Day Forecast Line Chart** — expandable (or always-visible) SVG line & area chart (`1–16` configurable days) reading the `forecast` attribute from `open_meteo_snow`'s `Expected Snowfall Today` sensor.
-- **Native Visual Editor** — GUI configuration with Home Assistant entity pickers, color picker, and English (`en`) / German (`de`) translations.
+- **Native Visual Editor** — GUI configuration with Home Assistant entity pickers, color picker, forecast days slider (`1–16`), and English (`en`) / German (`de`) translations.
 
 ## Installation
 
@@ -50,6 +50,7 @@ show_stake: true
 animate_flakes: true
 show_forecast: true
 forecast_expanded: true
+forecast_days: 7
 forecast_entity: sensor.home_expected_snowfall_today
 secondary_entities:
   - entity: sensor.home_expected_snowfall_next_6h
