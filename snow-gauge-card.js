@@ -1,4 +1,4 @@
-const CARD_VERSION = "0.1.7";
+const CARD_VERSION = "0.1.8";
 
 console.info(
   "%c SNOW-GAUGE-CARD %c v" + CARD_VERSION + " ",
@@ -171,12 +171,14 @@ class SnowGaugeCard extends HTMLElement {
     if (!(dec >= 0 && dec <= 3)) dec = 1;
     let forecastDays = parseInt(config.forecast_days, 10);
     if (!(forecastDays >= 1 && forecastDays <= 16)) forecastDays = 3;
+    const rawColor = typeof config.snow_color === "string" ? config.snow_color.trim() : "";
+    const snowColor = /^#[0-9a-f]{3,8}$/i.test(rawColor) ? rawColor : "#dceeff";
     this._config = {
       ...config,
       max_level: max,
       decimals: dec,
       forecast_days: forecastDays,
-      snow_color: config.snow_color || "#dceeff",
+      snow_color: snowColor,
       tube_style: config.tube_style || "frosted",
       show_stake: config.show_stake !== false,
       animate_flakes: config.animate_flakes !== false,
@@ -326,7 +328,7 @@ class SnowGaugeCard extends HTMLElement {
               </clipPath>
               <linearGradient id="sg-snow-grad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98"/>
-                <stop offset="25%" stop-color="${c.snow_color}" stop-opacity="0.95"/>
+                <stop offset="25%" stop-color="${sgEsc(c.snow_color)}" stop-opacity="0.95"/>
                 <stop offset="100%" stop-color="#6aa6e2" stop-opacity="0.92"/>
               </linearGradient>
             </defs>

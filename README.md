@@ -22,9 +22,11 @@ A custom Lovelace card for [Home Assistant](https://www.home-assistant.io/) desi
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=tzwickl&repository=ha-snow-gauge-card&category=plugin)
 
-1. Open **HACS** in Home Assistant → **Frontend** → three-dots menu → **Custom repositories**.
-2. Add `https://github.com/tzwickl/ha-snow-gauge-card` with category **Dashboard** (`lovelace`).
-3. Search for **Snow Gauge Card** and click **Download**.
+1. Open **HACS** in Home Assistant.
+2. Search for **Snow Gauge Card** and click **Download**.
+3. Refresh your browser when prompted.
+
+*(If it does not appear yet, add `https://github.com/tzwickl/ha-snow-gauge-card` via **HACS → three-dots menu → Custom repositories** with category **Dashboard**.)*
 
 ### Option 2: Manual Installation
 
