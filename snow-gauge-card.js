@@ -13,7 +13,7 @@ const SG_T = {
     entity: "Snow sensor",
     name: "Name",
     label: "Subtitle",
-    max: "Maximum snow scale (full gauge)",
+    max: "Maximum snow scale (sensor unit)",
     decimals: "Decimals",
     color: "Snow color (hex)",
     tubeOpt: "Tube style",
@@ -26,7 +26,10 @@ const SG_T = {
     secondary: "Secondary entities (e.g. next 6h, 24h, tomorrow)",
     secName: "Display name",
     secUnit: "Unit override",
-    unitOpt: "Displayed unit (overrides entity)",
+    unitOpt: "Snow depth display unit",
+    unitDefault: "Automatic",
+    forecastUnit: "Forecast display unit",
+    forecastSourceUnit: "Forecast data unit",
     forecastEntity: "Forecast entity (with forecast attribute)",
     showForecast: "Show forecast chart",
     forecastExpanded: "Keep forecast chart always visible",
@@ -48,7 +51,7 @@ const SG_T = {
     entity: "Schneesensor",
     name: "Name",
     label: "Untertitel",
-    max: "Maximalwert Schneeskala (volle Anzeige)",
+    max: "Maximalwert Schneeskala (Sensoreinheit)",
     decimals: "Dezimalstellen",
     color: "Schneefarbe (Hex)",
     tubeOpt: "Röhren-Stil",
@@ -61,7 +64,10 @@ const SG_T = {
     secondary: "Sekundäre Entitäten (z. B. 6 Std., 24 Std., morgen)",
     secName: "Anzeigename",
     secUnit: "Einheit überschreiben",
-    unitOpt: "Angezeigte Einheit (überschreibt Entität)",
+    unitOpt: "Anzeigeeinheit der Schneehöhe",
+    unitDefault: "Automatisch",
+    forecastUnit: "Anzeigeeinheit der Vorhersage",
+    forecastSourceUnit: "Dateneinheit der Vorhersage",
     forecastEntity: "Vorhersage-Entität (mit forecast-Attribut)",
     showForecast: "Vorhersage-Diagramm anzeigen",
     forecastExpanded: "Vorhersage-Diagramm immer sichtbar",
@@ -91,6 +97,19 @@ function sgLang(config, hass) {
   const haLang = hass?.locale?.language || hass?.language || "en";
   const base = haLang.split("-")[0].toLowerCase();
   return SG_T[base] ? base : "en";
+}
+
+function sgIsSnowUnit(unit) {
+  return unit === "cm" || unit === "in";
+}
+
+function sgSnowDisplay(source, requested) {
+  if (!sgIsSnowUnit(requested)) return { unit: requested || source, factor: 1 };
+  if (!sgIsSnowUnit(source)) return { unit: source, factor: 1 };
+  return {
+    unit: requested,
+    factor: source === requested ? 1 : source === "in" ? 2.54 : 1 / 2.54,
+  };
 }
 
 function sgNiceStep(max) {
@@ -137,7 +156,7 @@ class SnowGaugeCard extends HTMLElement {
     const snowAny = ids.find(
       (e) =>
         /snow|schnee/i.test(e) &&
-        (hass.states[e].attributes.unit_of_measurement === "cm" ||
+        (sgIsSnowUnit(hass.states[e].attributes.unit_of_measurement) ||
           hass.states[e].attributes.device_class === "precipitation")
     );
     const primary = snowDepth || snowToday || snowAny || "";
@@ -166,7 +185,7 @@ class SnowGaugeCard extends HTMLElement {
       throw new Error("Please define an entity (sensor)");
     }
     let max = parseFloat(config.max_level);
-    if (!(max > 0)) max = 20;
+    if (!Number.isFinite(max) || max <= 0) max = 20;
     let dec = parseInt(config.decimals, 10);
     if (!(dec >= 0 && dec <= 3)) dec = 1;
     let forecastDays = parseInt(config.forecast_days, 10);
@@ -205,20 +224,19 @@ class SnowGaugeCard extends HTMLElement {
     return this._config?.show_forecast && this._config?.forecast_expanded ? 6 : 4;
   }
 
-  _ticks() {
-    const max = this._config.max_level;
+  _ticks(max) {
     const major = sgNiceStep(max);
     const minor = major / 5;
     const px = (v) => SG_SCALE_BOTTOM - (v / max) * SG_SCALE_HEIGHT;
     let out = "";
-    for (let v = 0; v <= max + 1e-9; v += minor) {
-      const isMajor = Math.abs(v / major - Math.round(v / major)) < 1e-6;
-      if (v < 1e-9 && !isMajor) continue;
+    for (let i = 0; i <= Math.floor(max / minor + 1e-6); i++) {
+      const v = i * minor;
+      const isMajor = i % 5 === 0;
       const y = px(v).toFixed(1);
       const len = isMajor ? 13 : 7;
       out += `<line x1="66" y1="${y}" x2="${66 + len}" y2="${y}" class="sg-tick${isMajor ? " sg-tick-major" : ""}"/>`;
-      if (isMajor && v > 1e-9) {
-        const label = major < 1 ? v.toFixed(2).replace(/\.?0+$/, "") : Math.round(v);
+      if (isMajor && i > 0) {
+        const label = Number(v.toPrecision(10));
         out += `<text x="${66 + len + 3}" y="${(px(v) + 3).toFixed(1)}" class="sg-tick-label">${label}</text>`;
       }
     }
@@ -375,7 +393,7 @@ class SnowGaugeCard extends HTMLElement {
 
             <path class="sg-tube" d="M56 36 L58 250 Q58 257 65 257 L85 257 Q92 257 92 250 L94 36"/>
             <ellipse class="sg-tube-rim" cx="75" cy="36" rx="19" ry="5"/>
-            <g id="sg-ticks">${this._ticks()}</g>
+            <g id="sg-ticks"></g>
           </svg>
         </div>
         <div class="sg-info">
@@ -395,9 +413,10 @@ class SnowGaugeCard extends HTMLElement {
     `;
 
     this.appendChild(card);
+    this._tickMax = undefined;
     this._el = {};
     for (const id of [
-      "sg-wrap", "sg-gauge", "sg-snow-group", "sg-overflow",
+      "sg-wrap", "sg-gauge", "sg-snow-group", "sg-overflow", "sg-ticks",
       "sg-name", "sg-value", "sg-unit", "sg-label", "sg-secondary",
       "sg-hist-toggle", "sg-hist", "sg-hist-label", "sg-hist-body",
     ]) {
@@ -433,8 +452,16 @@ class SnowGaugeCard extends HTMLElement {
     this._el["sg-name"].textContent = title;
     this._el["sg-label"].textContent = c.label || "";
 
+    const depthSource = stateObj?.attributes?.unit_of_measurement || "cm";
+    const depth = sgSnowDisplay(depthSource, c.unit);
+    const tickMax = c.max_level * depth.factor;
+    if (this._tickMax !== tickMax) {
+      this._el["sg-ticks"].innerHTML = this._ticks(tickMax);
+      this._tickMax = tickMax;
+    }
+
     const rawVal = stateObj ? parseFloat(stateObj.state) : NaN;
-    const isUnavailable = !stateObj || stateObj.state === "unavailable" || stateObj.state === "unknown" || Number.isNaN(rawVal);
+    const isUnavailable = !stateObj || stateObj.state === "unavailable" || stateObj.state === "unknown" || !Number.isFinite(rawVal);
 
     card.classList.toggle("sg-unavailable", isUnavailable);
 
@@ -446,9 +473,8 @@ class SnowGaugeCard extends HTMLElement {
       this._el["sg-gauge"].classList.remove("sg-snowing");
     } else {
       const val = Math.max(0, rawVal);
-      const unit = c.unit || stateObj.attributes?.unit_of_measurement || "cm";
-      this._el["sg-value"].textContent = val.toFixed(c.decimals);
-      this._el["sg-unit"].textContent = unit;
+      this._el["sg-value"].textContent = (val * depth.factor).toFixed(c.decimals);
+      this._el["sg-unit"].textContent = depth.unit;
 
       const ratio = Math.min(1, val / c.max_level);
       const dy = (1 - ratio) * SG_SCALE_HEIGHT;
@@ -470,13 +496,16 @@ class SnowGaugeCard extends HTMLElement {
         if (!eid) continue;
         const st = this._hass.states[eid];
         const sName = (typeof item === "object" && item.name) || st?.attributes?.friendly_name || eid;
-        const sUnit = (typeof item === "object" && item.unit) || st?.attributes?.unit_of_measurement || "";
+        const source = st?.attributes?.unit_of_measurement || "";
+        const requested = (typeof item === "object" && item.unit) ||
+          (sgIsSnowUnit(source) && sgIsSnowUnit(c.unit) ? c.unit : "");
+        const { unit, factor } = sgSnowDisplay(source, requested);
         const num = st ? parseFloat(st.state) : NaN;
         const sVal = !st || st.state === "unavailable" || st.state === "unknown"
           ? t.unavailable
           : Number.isNaN(num)
             ? st.state
-            : `${num.toFixed(c.decimals)}${sUnit ? " " + sUnit : ""}`;
+            : `${(num * factor).toFixed(c.decimals)}${unit ? " " + unit : ""}`;
         rows.push(`<div class="sg-sec-line"><span>${sgEsc(sName)}</span><span class="sg-sec-val">${sgEsc(sVal)}</span></div>`);
       }
       secEl.innerHTML = rows.join("");
@@ -489,9 +518,15 @@ class SnowGaugeCard extends HTMLElement {
       const fState = this._hass.states[fEntity];
       const forecast = fState?.attributes?.forecast;
       if (forecast && typeof forecast === "object" && Object.keys(forecast).length > 0) {
-        const entries = Object.entries(forecast).slice(0, c.forecast_days);
-        this._el["sg-hist-label"].textContent = t.forecastTitle.replace("{days}", String(entries.length));
-        const maxDay = Math.max(1, ...entries.map(([, v]) => Number(v) || 0));
+        const source = c.forecast_source_unit || fState.attributes.forecast_unit ||
+          fState.attributes.unit_of_measurement || "cm";
+        const requested = c.forecast_unit || (sgIsSnowUnit(c.unit) ? c.unit : "");
+        const { unit, factor } = sgSnowDisplay(source, requested);
+        const entries = Object.entries(forecast).slice(0, c.forecast_days).map(([date, value]) => {
+          const num = Number(value);
+          return [date, Number.isFinite(num) ? Math.max(0, num) : 0];
+        });
+        const maxDay = Math.max(1, ...entries.map(([, num]) => num));
         const lang = sgLang(c, this._hass);
         const W = 300;
         const padX = entries.length <= 4 ? 42 : entries.length <= 7 ? 28 : 18;
@@ -501,9 +536,10 @@ class SnowGaugeCard extends HTMLElement {
         const stepX = entries.length > 1 ? (W - 2 * padX) / (entries.length - 1) : 0;
         const compact = entries.length > 5;
         const dense = entries.length > 9;
+        const title = t.forecastTitle.replace("{days}", String(entries.length));
+        this._el["sg-hist-label"].textContent = compact && unit ? `${title} (${unit})` : title;
 
-        const pts = entries.map(([dateStr, val], idx) => {
-          const num = Math.max(0, Number(val) || 0);
+        const pts = entries.map(([dateStr, num], idx) => {
           const x = entries.length === 1 ? W / 2 : padX + idx * stepX;
           const y = baseY - (num / maxDay) * plotH;
           let dayLabel = dateStr;
@@ -519,8 +555,9 @@ class SnowGaugeCard extends HTMLElement {
           }
           const showDay = !dense || idx === 0 || idx === entries.length - 1 || idx % 2 === 0;
           const showVal = !dense || num > 0 || idx === 0 || idx === entries.length - 1;
-          const valText = compact ? num.toFixed(1) : `${num.toFixed(1)} cm`;
-          return { x, y, num, dayLabel, showDay, showVal, valText };
+          const display = (num * factor).toFixed(c.decimals);
+          const valText = !compact && unit ? `${display} ${unit}` : display;
+          return { x, y, dayLabel, showDay, showVal, valText };
         });
 
         const linePts = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
@@ -545,7 +582,7 @@ class SnowGaugeCard extends HTMLElement {
             ${pts.length > 1 ? `<polyline class="sg-line-path" points="${linePts}"/>` : ""}
             ${pts.map((p) => `
               <circle class="sg-line-dot" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${dotR}"/>
-              ${p.showVal ? `<text class="sg-line-val" style="font-size:${valFontSize}" x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}">${p.valText}</text>` : ""}
+              ${p.showVal ? `<text class="sg-line-val" style="font-size:${valFontSize}" x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}">${sgEsc(p.valText)}</text>` : ""}
               ${p.showDay ? `<text class="sg-line-day" style="font-size:${dayFontSize}" x="${p.x.toFixed(1)}" y="${baseY + 16}">${sgEsc(p.dayLabel)}</text>` : ""}
             `).join("")}
           </svg>
@@ -639,7 +676,7 @@ class SnowGaugeCardEditor extends HTMLElement {
         <div class="sge-grid">
           <div class="sge-row">
             <label>${sgEsc(t.unitOpt)}</label>
-            <input id="e-unit" value="${sgEsc(c.unit || "")}" placeholder="cm">
+            <input id="e-unit" value="${sgEsc(c.unit || "")}" placeholder="cm / in">
           </div>
           <div class="sge-row">
             <label>${sgEsc(t.language)}</label>
@@ -693,6 +730,17 @@ class SnowGaugeCardEditor extends HTMLElement {
           </div>
         </div>
         <ha-entity-picker id="e-fc-entity" allow-custom-entity></ha-entity-picker>
+        <div class="sge-grid">
+          ${[["forecast_unit", t.forecastUnit], ["forecast_source_unit", t.forecastSourceUnit]].map(([key, label]) => `
+            <div class="sge-row">
+              <label for="e-${key}">${sgEsc(label)}</label>
+              <select id="e-${key}">
+                <option value="">${sgEsc(t.unitDefault)}</option>
+                ${["cm", "in"].map((unit) => `<option value="${unit}"${c[key] === unit ? " selected" : ""}>${unit}</option>`).join("")}
+              </select>
+            </div>
+          `).join("")}
+        </div>
 
         <div class="sge-sec">${sgEsc(t.secSecondary)}</div>
         <div id="e-sec-list" style="display:flex;flex-direction:column;gap:8px;">
@@ -752,6 +800,8 @@ class SnowGaugeCardEditor extends HTMLElement {
     bindVal("#e-name", "name");
     bindVal("#e-label", "label");
     bindVal("#e-unit", "unit");
+    bindVal("#e-forecast_unit", "forecast_unit");
+    bindVal("#e-forecast_source_unit", "forecast_source_unit");
     bindVal("#e-lang", "language");
     bindVal("#e-max", "max_level", (el) => Math.max(1, parseFloat(el.value) || 20));
     bindVal("#e-dec", "decimals", (el) => Math.min(3, Math.max(0, parseInt(el.value, 10) || 0)));

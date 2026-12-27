@@ -10,7 +10,7 @@ A custom Lovelace card for [Home Assistant](https://www.home-assistant.io/) desi
 
 ## Features
 
-- **Graduated SVG Snow Gauge** — smoothly animated snowpack inside a customizable tube (`frosted`, `clear`, `ice`, `dark`) with `cm` tick marks, optional wooden snow stake, and overflow snow cap.
+- **Graduated SVG Snow Gauge** — smoothly animated snowpack inside a customizable tube (`frosted`, `clear`, `ice`, `dark`) with tick marks in the selected display unit, optional wooden snow stake, and overflow snow cap.
 - **Animated Snowflakes** — rotating 6-pointed ice crystals and drifting snow motes when the sensor value is `> 0`.
 - **Secondary Entities** — display related metrics side-by-side (e.g., expected snowfall in the next 6h, 24h, today, or tomorrow).
 - **Multi-Day Forecast Line Chart** — expandable (or always-visible) SVG line & area chart (`1–16` configurable days) reading the `forecast` attribute from `open_meteo_snow`'s `Expected Snowfall Today` sensor.
@@ -44,6 +44,7 @@ type: custom:snow-gauge-card
 entity: sensor.home_current_snow_depth
 name: Snow Forecast
 label: Current Snow Depth
+unit: in
 max_level: 20
 decimals: 1
 tube_style: frosted
@@ -54,6 +55,7 @@ show_forecast: true
 forecast_expanded: true
 forecast_days: 7
 forecast_entity: sensor.home_expected_snowfall_today
+forecast_source_unit: cm
 secondary_entities:
   - entity: sensor.home_expected_snowfall_next_6h
     name: Next 6h
@@ -70,7 +72,8 @@ secondary_entities:
 | `entity` | string | **Required** | Primary snow sensor entity ID. |
 | `name` | string | Entity name | Card title. |
 | `label` | string | `""` | Subtitle below the primary value. |
-| `max_level` | number | `20` | Full-scale maximum (`cm`). |
+| `unit` | string | Sensor unit | Set to `cm` or `in` to convert snow depth. Other values are custom labels. |
+| `max_level` | number | `20` | Full-scale maximum in the depth sensor’s reported unit. |
 | `decimals` | number | `1` | Decimal places (`0–3`). |
 | `snow_color` | string | `"#dceeff"` | Hex color for the snowpack. |
 | `tube_style` | string | `"frosted"` | Tube appearance: `frosted`, `clear`, `ice`, or `dark`. |
@@ -80,8 +83,16 @@ secondary_entities:
 | `forecast_expanded` | boolean | `false` | Keep the forecast chart always visible. |
 | `forecast_days` | number | `3` | Number of forecast days to plot (`1–16`). |
 | `forecast_entity` | string | `entity` | Entity providing the `forecast` attribute. |
+| `forecast_unit` | string | Card unit or forecast data unit | Set to `cm` or `in` to override the chart display unit. |
+| `forecast_source_unit` | string | Auto | Set to `cm` or `in` when the raw forecast values use a different unit from the forecast sensor state. Auto checks the sensor’s `forecast_unit` attribute, then `unit_of_measurement`, then defaults to `cm`. |
 | `secondary_entities` | list | `[]` | List of `{ entity, name?, unit? }` entries. |
 | `language` | string | `"auto"` | `auto`, `en`, or `de`. |
+
+### Unit conversion
+
+In the example above, `max_level: 20` sets a full gauge at 20 cm if the depth sensor reports centimeters. Selecting inches changes the value and tick labels. The fill and overflow thresholds still use the sensor's reported values.
+
+Open-Meteo Snow supplies forecast values in centimeters. Set `forecast_source_unit: cm` if Home Assistant reports the forecast sensor state in inches. To display the forecast and depth in different units, set `forecast_unit` separately. Secondary sensors reporting `cm` or `in` follow the card's `unit` by default. An individual secondary entry can set its own `unit`.
 
 ## License
 
